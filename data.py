@@ -1,6 +1,20 @@
 import requests
 import pandas as pd
+import sqlite3
 import time
+
+# Connect to database (creates file if not exists)
+conn = sqlite3.connect("crypto.db")
+cursor = conn.cursor()
+
+# Create table
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS crypto_prices (
+    bitcoin REAL,
+    ethereum REAL,
+    timestamp TEXT
+)
+""")
 
 url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd"
 
@@ -16,30 +30,26 @@ while True:
             data = response.json()
 
             if "bitcoin" in data and "ethereum" in data:
-                df = pd.DataFrame([{
-                    "bitcoin": data["bitcoin"]["usd"],
-                    "ethereum": data["ethereum"]["usd"],
-                    "timestamp": pd.Timestamp.now()
-                }])
+                btc = data["bitcoin"]["usd"]
+                eth = data["ethereum"]["usd"]
+                timestamp = pd.Timestamp.now()
 
-                df.to_csv("crypto.csv", mode='a', header=False, index=False)
-                print(df)
+                # Insert into database
+                cursor.execute("""
+                INSERT INTO crypto_prices (bitcoin, ethereum, timestamp)
+                VALUES (?, ?, ?)
+                """, (btc, eth, str(timestamp)))
 
-                time.sleep(15)   # normal delay
+                conn.commit()
 
-            else:
-                print("⚠️ Unexpected data:", data)
-                time.sleep(20)
+                print(btc, eth, timestamp)
+
+                time.sleep(15)
 
         elif response.status_code == 429:
-            print("🚫 Rate limit hit. Waiting 60 seconds...")
-            time.sleep(60)   # BIG wait
-            continue
-
-        else:
-            print("⚠️ API error:", response.status_code)
-            time.sleep(30)
+            print("Rate limit hit, waiting...")
+            time.sleep(60)
 
     except Exception as e:
-        print("❌ Error:", e)
+        print("Error:", e)
         time.sleep(30)
