@@ -1,0 +1,2 @@
+crypto.csv
+__pycache__/
